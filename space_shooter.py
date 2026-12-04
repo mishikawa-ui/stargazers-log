@@ -5,6 +5,8 @@ from array import array
 import pygame
 
 # A self-contained Pygame arcade shooter. No external assets are required.
+# The constants below define audio timing, screen layout, gameplay tuning, colors,
+# enemy stats, upgrade prices, difficulty modifiers, and victory-wave targets.
 
 MUSIC_SAMPLE_RATE = 22050
 MUSIC_TEMPO = 96
@@ -101,6 +103,7 @@ DIFFICULTIES = {
 }
 
 
+# Build the looping soundtrack directly as PCM samples so no music asset is needed.
 def create_background_music():
     """Synthesize a gentle looping space-synth track as signed 16-bit stereo audio."""
     melody = [
@@ -145,14 +148,17 @@ def create_background_music():
     return samples.tobytes()
 
 
+# Difficulty-specific wave totals determine when each run is won.
 WIN_WAVES = {"Easy": 15, "Medium": 20, "Hard": 20}
 
 
+# Gameplay and sprite helpers shared by the game objects below.
 def lane_center(lane_index):
     """Return the horizontal center of a playfield movement lane."""
     return (lane_index + 0.5) * PLAY_WIDTH / PLAY_LANE_COUNT
 
 
+# Convert small character grids into scaled pixel-art sprites.
 def create_pixel_sprite(pattern, base_color, size):
     """Build and scale a crisp, asset-free sprite from a tiny pixel grid."""
     width = max(len(row) for row in pattern)
@@ -178,6 +184,7 @@ def create_pixel_sprite(pattern, base_color, size):
     return pygame.transform.scale(sprite, size).convert_alpha()
 
 
+# Character grids define the three player-ship tiers and each enemy's pixel-art look.
 SHIP_PATTERNS = {
     1: [
         ".......L........",
@@ -311,6 +318,7 @@ def create_enemy_sprite(kind, color, size):
     return create_pixel_sprite(ENEMY_PATTERNS[kind], color, size)
 
 
+# Lightweight world objects: background stars, projectiles, and collectible health.
 class Star:
     def __init__(self):
         self.x = random.randrange(PLAY_WIDTH)
@@ -403,6 +411,7 @@ class HealthPickup:
         pygame.draw.rect(screen, WHITE, (center_x - 6, center_y - 3, 12, 4), border_radius=1)
 
 
+# Enemies scale with wave and difficulty, move in lanes, and some fire back.
 class Enemy:
     def __init__(self, kind, x, y, wave, variant_sprites, difficulty):
         self.kind = kind
@@ -466,6 +475,7 @@ class Enemy:
             pygame.draw.rect(screen, (94, 255, 137), (rect.x, bar_y, health_width, 4))
 
 
+# A timed optional target that crosses the screen for a larger reward.
 class BonusShip:
     """A fast, high-reward target that periodically crosses the playfield."""
 
@@ -510,6 +520,7 @@ class BonusShip:
             pygame.draw.rect(screen, GOLD, (bar_rect.x, bar_rect.y, health_width, bar_rect.height))
 
 
+# Owns game setup, state, simulation, input handling, and all screen rendering.
 class SpaceShooter:
     def __init__(self):
         pygame.mixer.pre_init(MUSIC_SAMPLE_RATE, -16, 2, 512)
@@ -557,6 +568,7 @@ class SpaceShooter:
         self.running = True
         self.reset_run()
 
+    # Reset per-run state and immediately prepare the first wave.
     def reset_run(self):
         self.difficulty_name = list(DIFFICULTIES)[self.difficulty_index]
         self.difficulty = DIFFICULTIES[self.difficulty_name]
@@ -597,6 +609,7 @@ class SpaceShooter:
         self.game_state = "playing"
 
 
+    # Advance wave progression, queue enemies, and trigger victory at the cap.
     def start_wave(self):
         self.wave += 1
         self.guaranteed_heart_dropped_this_wave = False
@@ -626,6 +639,7 @@ class SpaceShooter:
         self.notice = text
         self.notice_timer = 2.0
 
+    # Apply shop purchases after validating stock limits and available coins.
     def buy_upgrade(self, category):
         """Purchase an affordable run upgrade, repair, or reserve life."""
         if category == "damage":
@@ -701,6 +715,7 @@ class SpaceShooter:
         self.damage_cooldown = 1.5
         self.set_notice("Reserve life used. Extra lives remaining: " + str(self.extra_lives) + ".")
 
+    # Translate window and keyboard events into menu, movement, and shop actions.
     def handle_events(self):
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
@@ -750,6 +765,7 @@ class SpaceShooter:
                     self.buy_upgrade("laser_speed")
 
 
+    # Choose an open lane near the top of the playfield for a new enemy.
     def spawn_enemy(self, kind):
         width, _ = ENEMY_TYPES[kind]["size"]
         valid_lanes = [
@@ -769,6 +785,7 @@ class SpaceShooter:
                 break
         self.enemies.append(Enemy(kind, candidate, HUD_HEIGHT + 12, self.wave, self.enemy_sprites[kind], self.difficulty))
 
+    # Advance combat, collisions, rewards, pickups, and wave timing for one frame.
     def update(self, dt):
         if self.game_state != "playing" or self.health <= 0 or self.shop_open:
             return
@@ -883,6 +900,7 @@ class SpaceShooter:
                 if self.intermission <= 0:
                     self.start_wave()
 
+    # Shared text rendering and screen-specific interface drawing helpers.
     def draw_text(self, text, x, y, color=WHITE, font=None):
         font = font or self.font
         text = str(text)
@@ -895,6 +913,7 @@ class SpaceShooter:
             self.text_cache[key] = image
         self.screen.blit(image, (int(x), int(y)))
 
+    # Draw the persistent status bar with hull, upgrades, wave, and currency.
     def draw_hud(self):
         pygame.draw.rect(self.screen, (9, 14, 29), (0, 0, SCREEN_WIDTH, HUD_HEIGHT))
         pygame.draw.line(self.screen, (36, 67, 100), (0, HUD_HEIGHT - 1), (SCREEN_WIDTH, HUD_HEIGHT - 1), 2)
@@ -916,6 +935,7 @@ class SpaceShooter:
         lives_color = GOLD if self.extra_lives > 0 else MUTED
         self.draw_text("EXTRA LIVES  " + str(self.extra_lives), 816, 22, lives_color, self.small_font)
 
+    # Render the title screen, difficulty selection, and quick control guide.
     def draw_start_screen(self):
         self.screen.blit(self.background, (0, 0))
         pygame.draw.rect(self.screen, (9, 14, 29), (PLAY_WIDTH, 0, SCREEN_WIDTH - PLAY_WIDTH, SCREEN_HEIGHT))
@@ -962,6 +982,7 @@ class SpaceShooter:
         self.draw_text("Hard: win at 20 / +200 coins", SIDEBAR_X, 513, MUTED, self.small_font)
         self.draw_text("Bonus ship: +" + str(BONUS_SHIP_SCORE) + " pts", SIDEBAR_X, 535, GOLD, self.small_font)
 
+    # Show enemy kill totals, control hints, and current upgrade levels.
     def draw_sidebar(self):
         pygame.draw.rect(self.screen, (9, 14, 29), (PLAY_WIDTH, HUD_HEIGHT, SCREEN_WIDTH - PLAY_WIDTH, SCREEN_HEIGHT - HUD_HEIGHT))
         pygame.draw.line(self.screen, (36, 67, 100), (PLAY_WIDTH, HUD_HEIGHT), (PLAY_WIDTH, SCREEN_HEIGHT), 2)
@@ -1022,6 +1043,7 @@ class SpaceShooter:
         self.draw_text(title, 106, y + 4, title_color, self.title_font)
         self.draw_text(details, 106, y + 35, detail_color, self.small_font)
 
+    # Present upgrade and repair offers, affordability, notices, and key hints.
     def draw_shop(self):
         self.screen.blit(self.shop_overlay, (0, HUD_HEIGHT))
         panel = pygame.Rect(67, 76, 626, 610)
@@ -1075,6 +1097,7 @@ class SpaceShooter:
             self.draw_text(self.notice, 94, 550, GOLD, self.small_font)
         self.draw_text("Press 1–5 to buy  |  ESC or Q to return to battle", 94, 638, MUTED, self.small_font)
 
+    # draw end-of-run summaries for defeat and successful completion.
     def draw_game_over(self):
         self.screen.blit(self.game_over_overlay, (0, 0))
         self.draw_text("GAME OVER", 205, 186, RED, self.large_font)
@@ -1095,6 +1118,7 @@ class SpaceShooter:
         self.draw_text("Final score: " + str(self.score) + "   |   Coins: " + str(self.coins), 254, 295, CYAN, self.font)
         self.draw_text("Press SPACE or R to launch a new run", 214, 535, GOLD, self.font)
 
+    # Compose the current frame by drawing the playfield, interface, and overlays.
     def draw(self):
         if self.game_state == "menu":
             self.screen.fill(BLACK)
@@ -1134,6 +1158,7 @@ class SpaceShooter:
             self.draw_game_over()
         pygame.display.flip()
 
+    # Run the fixed-rate event, simulation, and rendering cycle until quit.
     def run(self):
         while self.running:
             dt = min(self.clock.tick(FPS) / 1000.0, 0.05)
@@ -1145,3 +1170,4 @@ class SpaceShooter:
 
 if __name__ == "__main__":
     SpaceShooter().run()
+
